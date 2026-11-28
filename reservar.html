@@ -1481,10 +1481,85 @@
       lista.appendChild(card);
     });
     if (!est.modoPagar) {
+      lista.appendChild(tarjetaOtraHora());
       if (est.ultima) lista.appendChild(tarjetaUltima(est.ultima));
       if (est.documentos.length) lista.appendChild(tarjetaDocumentos(est.documentos));
       lista.appendChild(tarjetaSubir());
     }
+  }
+
+  // «¿Necesita otra hora?»: lleva a las horas libres de ahora con la misma doctora, sin volver a escribir los datos
+  // si entró con RUT y correo. Con la Dra. Cortés, antes de la primera sesión la página no abre la agenda: lo resuelve secretaría.
+  function tarjetaOtraHora() {
+    var card = document.createElement('div');
+    card.className = 'rs-hora-card';
+    var t = document.createElement('p');
+    t.className = 'rs-subt';
+    t.textContent = '¿Necesita otra hora?';
+    card.appendChild(t);
+    var n = document.createElement('p');
+    n.className = 'rs-nota';
+    n.textContent = 'Puede reservar aquí mismo la sesión siguiente, con las horas libres de este momento, y pagarla en el mismo paso.';
+    card.appendChild(n);
+    var doctoras = [];
+    est.mis.concat(est.pendientes).forEach(function (h) {
+      if ((h.doctora === 'cortes' || h.doctora === 'badilla') && doctoras.indexOf(h.doctora) < 0) doctoras.push(h.doctora);
+    });
+    if (!doctoras.length) doctoras = ['cortes', 'badilla'];
+    doctoras.forEach(function (doc) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rs-btn rs-btn-sec';
+      b.textContent = 'Reservar otra hora con ' + DOCTORAS[doc];
+      b.addEventListener('click', function () { reservarOtraHora(doc, b); });
+      card.appendChild(b);
+    });
+    return card;
+  }
+
+  var MSG_OTRA_SIN_INGRESO = '<p>Las sesiones siguientes con la Dra. Camila Cortés se pueden reservar en esta página después de la primera atención. Mientras tanto, ' +
+    CONTACTO.charAt(0).toLowerCase() + CONTACTO.slice(1) + '</p>';
+
+  function reservarOtraHora(doc, boton) {
+    if (est.ocupado) return;
+    limpiarMsg();
+    est.sesion = '';
+    est.enlaceMis = '';
+    est.modoPagar = false;
+    aplicarModoMis(false);
+    var radio = document.querySelector('input[name=doctora][value=' + doc + ']');
+    if (radio) radio.checked = true;
+    est.doctora = doc;
+    if (!est.rut || !est.correo) {
+      // Entró con el enlace del correo: no tenemos el RUT ni el correo, se piden en el paso 1.
+      irAPaso(0);
+      mostrarMsg('<p>Escriba el RUT del paciente y el correo del adulto responsable para ver las horas libres.</p>');
+      $('rs-rut').focus();
+      return;
+    }
+    $('rs-rut').value = est.rut;
+    $('rs-correo').value = est.correo;
+    bloquear(boton, 'Buscando horas...');
+    post('/agenda/horas', { rut: est.rut, correo: est.correo, doctora: doc })
+      .then(function (r) {
+        var d = r.datos;
+        if (r.status === 429) { irAPaso(0); mostrarMsg(MSG_LIMITE); return; }
+        if (r.ok && d && d.ok === true && typeof d.token === 'string' && Array.isArray(d.horas)) {
+          est.token = d.token;
+          est.avisoAdelantar = d.avisoAdelantar === true;
+          est.paciente = (d.paciente && d.paciente.nombre) || '';
+          est.horas = d.horas;
+          est.hora = null;
+          pintarHoras();
+          irAPaso(1);
+          return;
+        }
+        irAPaso(0);
+        // Los datos ya se comprobaron al entrar a «Mis horas»: con la Dra. Cortés, un rechazo es que falta la primera atención.
+        mostrarMsg(r.ok && d && d.ok === false && doc === 'cortes' ? MSG_OTRA_SIN_INGRESO : MSG_RED);
+      })
+      .catch(function () { irAPaso(0); mostrarMsg(MSG_RED); })
+      .then(function () { liberar(boton); });
   }
 
   // Última atención: la boleta y (sólo en psiquiatría) las indicaciones se reenvían al correo de la ficha.
