@@ -325,11 +325,27 @@
           <input class="rs-input" id="ri-telefono" type="tel" inputmode="tel" maxlength="30" autocomplete="tel" required aria-describedby="ri-telefono-a ri-telefono-e">
           <p class="rs-error" id="ri-telefono-e" hidden></p>
         </div>
+        <div data-campo="inscribe">
+          <fieldset id="ri-inscribe" style="border:0;margin:0;padding:0" aria-describedby="ri-inscribe-e">
+            <legend class="rs-label">¿Quién llena esta inscripción?</legend>
+            <div class="rs-opciones rs-dos">
+              <label class="rs-op"><input type="radio" name="inscribe" value="familia"><span><b>La familia</b>Madre, padre o adulto responsable</span></label>
+              <label class="rs-op"><input type="radio" name="inscribe" value="colegio"><span><b>Un colegio o institución</b>Por ejemplo, el equipo PIE</span></label>
+            </div>
+          </fieldset>
+          <p class="rs-error" id="ri-inscribe-e" hidden></p>
+        </div>
         <div data-campo="correo">
-          <label class="rs-label" for="ri-correo">Correo</label>
-          <p class="rs-ayuda" id="ri-correo-a">Del adulto responsable</p>
+          <label class="rs-label" for="ri-correo" id="ri-correo-l">Correo</label>
+          <p class="rs-ayuda" id="ri-correo-a">Del adulto responsable. Aquí llegan la confirmación de la hora y los recordatorios.</p>
           <input class="rs-input" id="ri-correo" type="email" inputmode="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" required aria-describedby="ri-correo-a ri-correo-e">
           <p class="rs-error" id="ri-correo-e" hidden></p>
+        </div>
+        <div data-campo="correoColegio" id="ri-correoColegio-bloque" hidden>
+          <label class="rs-label" for="ri-correoColegio">Correo del colegio o institución</label>
+          <p class="rs-ayuda" id="ri-correoColegio-a">Queda en la ficha como contacto del colegio. Las confirmaciones y recordatorios van al correo de la familia.</p>
+          <input class="rs-input" id="ri-correoColegio" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="ri-correoColegio-a ri-correoColegio-e">
+          <p class="rs-error" id="ri-correoColegio-e" hidden></p>
         </div>
         <div data-campo="establecimiento">
           <label class="rs-label" for="ri-establecimiento" id="re-etiqueta">Establecimiento educacional</label>
@@ -696,7 +712,7 @@
   // ---------- Inscripción de un paciente nuevo ----------
   // Los datos viven sólo en los campos del formulario: nada va a localStorage ni a la URL.
   var CAMPOS_INSC = ['modalidadRequerida', 'nombres', 'apellidoPaterno', 'apellidoMaterno', 'genero', 'rut', 'fechaNacimiento',
-    'direccion', 'comuna', 'adultoResponsable', 'rutAdulto', 'relacion', 'telefono', 'correo', 'establecimiento',
+    'direccion', 'comuna', 'adultoResponsable', 'rutAdulto', 'relacion', 'telefono', 'inscribe', 'correo', 'correoColegio', 'establecimiento',
     'carrera', 'anioCarrera', 'profesionalDeriva', 'tipoProfesionalDeriva', 'motivo', 'acepta'];
   var COMUNAS = ['Ancud', 'Angol', 'Carahue', 'Chol Chol', 'Chonchi', 'Collipulli', 'Cunco', 'Curacautín', 'Imperial', 'Labranza',
     'Lautaro', 'Loncoche', 'Nueva Imperial', 'Padre Las Casas', 'Pitrufquén', 'Pucón', 'Saavedra', 'Teodoro Schmidt', 'Tirúa',
@@ -715,13 +731,15 @@
     apellidoMaterno: 'el apellido materno', genero: 'el género', rut: 'el RUT del paciente', fechaNacimiento: 'la fecha de nacimiento',
     direccion: 'la dirección', comuna: 'la comuna', adultoResponsable: 'el nombre del adulto responsable',
     rutAdulto: 'el RUT del adulto responsable', relacion: 'la relación con el adulto responsable', telefono: 'el teléfono',
-    correo: 'el correo', establecimiento: 'el establecimiento educacional', profesionalDeriva: 'el profesional que deriva',
+    inscribe: 'quién llena la inscripción', correo: 'el correo de la familia', correoColegio: 'el correo del colegio',
+    establecimiento: 'el establecimiento educacional', profesionalDeriva: 'el profesional que deriva',
     carrera: 'la carrera', anioCarrera: 'el año que cursa (de 1 a 10)', tipoProfesionalDeriva: 'el tipo de profesional',
     motivo: 'el motivo de consulta', acepta: 'la aceptación del tratamiento de datos'
   };
 
   // Elemento que lleva la marca de error y el foco: para el establecimiento, el que está a la vista.
   function elInsc(c) {
+    if (c === 'inscribe') return document.querySelector('input[name="inscribe"]');
     if (c !== 'establecimiento') return $('ri-' + c);
     if (estab.modo === 'elegido') return $('re-cambiar');
     if (estab.modo === 'sin') return $('re-sin');
@@ -769,6 +787,11 @@
     var v = {};
     CAMPOS_INSC.forEach(function (c) {
       var el = $('ri-' + c);
+      if (c === 'inscribe') {
+        var r = document.querySelector('input[name="inscribe"]:checked');
+        v[c] = r ? r.value : '';
+        return;
+      }
       v[c] = c === 'acepta' ? el.checked : el.value.trim();
     });
     v.establecimiento = estab.modo === 'libre' ? $('ri-establecimientoTexto').value.trim() : '';
@@ -797,9 +820,43 @@
     var digitos = v.telefono.replace(/\D/g, '').length;
     if (digitos < 8 || digitos > 15) e.telefono = 'Ingrese un teléfono válido, por ejemplo +56912345678.';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.correo)) e.correo = 'El correo no es válido. Escríbalo completo, por ejemplo nombre@correo.cl.';
+    if (!v.inscribe) e.inscribe = 'Seleccione una opción.';
+    if (v.inscribe === 'colegio' && !v.correo) e.correo = 'Escriba el correo de la familia. Si no lo tiene, pídalo a la familia antes de inscribir.';
+    if (v.inscribe === 'colegio') {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.correoColegio)) e.correoColegio = 'Escriba el correo del colegio o institución, completo.';
+      else if (v.correoColegio.toLowerCase() === v.correo.toLowerCase()) e.correo = 'Aquí va el correo de la familia, distinto al del colegio. Si no lo tiene, pídalo a la familia antes de inscribir.';
+    }
+    // Un correo que parece de colegio marcado como de la familia: se avisa una vez y, si lo confirma, sigue.
+    if (!e.correo && v.inscribe === 'familia' && pareceDeColegio(v.correo) && est.correoColegioAvisado !== v.correo) {
+      est.correoColegioAvisado = v.correo;
+      e.correo = 'Este correo parece de un colegio. Si es de la familia, presione el botón de nuevo; si lo inscribe un colegio, márquelo arriba y escriba aquí el correo de la familia.';
+    }
     if (!v.acepta) e.acepta = 'Para continuar debe aceptar el tratamiento de los datos.';
     return e;
   }
+
+  // Mismo criterio que el campo «⚠️ Correo parece de colegio» de la ficha.
+  function pareceDeColegio(correo) {
+    var c = correo.toLowerCase();
+    if (/@(gmail|hotmail|outlook|live|yahoo|icloud|me|msn|mac)\./.test(c)) return false;
+    return /(^|[._-])(pie|utp|escuela|colegio|liceo|director|directora|asistentesocial|convivencia|orientacion|inspectoria)([._@0-9-]|$)/.test(c) ||
+      /@(fmda\.cl|daem|muni[a-z]*\.cl|[a-z]*municipalidad)/.test(c);
+  }
+
+  // Al marcar que inscribe un colegio: aparece su correo, y si el correo de arriba era el del colegio (el del paso 1) se mueve.
+  function pintarInscribe() {
+    var r = document.querySelector('input[name="inscribe"]:checked');
+    var colegio = !!r && r.value === 'colegio';
+    $('ri-correoColegio-bloque').hidden = !colegio;
+    $('ri-correo-l').textContent = colegio ? 'Correo de la familia' : 'Correo';
+    if (colegio && !$('ri-correoColegio').value && $('ri-correo').value && pareceDeColegio($('ri-correo').value)) {
+      $('ri-correoColegio').value = $('ri-correo').value;
+      $('ri-correo').value = '';
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="inscribe"]'), function (i) {
+    i.addEventListener('change', pintarInscribe);
+  });
 
   function mostrarErroresInsc(errores) {
     var lista = CAMPOS_INSC.filter(function (c) { return errores[c]; });
@@ -846,8 +903,9 @@
       doctora: est.doctora, modalidadRequerida: v.modalidadRequerida, nombres: v.nombres, apellidoPaterno: v.apellidoPaterno,
       apellidoMaterno: v.apellidoMaterno, genero: v.genero, rut: v.rut, fechaNacimiento: v.fechaNacimiento, direccion: v.direccion,
       comuna: v.comuna, adultoResponsable: v.adultoResponsable, rutAdulto: v.rutAdulto, relacion: v.relacion, telefono: v.telefono,
-      correo: v.correo, motivo: v.motivo, acepta: true
+      correo: v.correo, inscribe: v.inscribe, motivo: v.motivo, acepta: true
     };
+    if (v.inscribe === 'colegio') cuerpo.correoColegio = v.correoColegio;
     if (v.establecimientoId) cuerpo.establecimientoId = v.establecimientoId;
     else if (v.sinEstablecimiento) cuerpo.sinEstablecimiento = true;
     else cuerpo.establecimiento = v.establecimiento;
