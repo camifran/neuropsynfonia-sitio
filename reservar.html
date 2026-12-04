@@ -510,6 +510,7 @@
   est.ultima = null;     // la última atención (boleta e indicaciones se reenvían al correo de la ficha)
   est.documentos = [];   // recetas e informes pedidos: recibidos o enviados
   est.recibidos = [];    // documentos que llegaron (subidos aquí o por correo): tipo y fecha
+  est.reenvio = null;    // lo ya entregado que se puede reenviar al correo con que entró (04-12-2026)
   est.cambio = null;   // la hora que se está cambiando
   est.cancelar = null; // la hora que se está cancelando
 
@@ -1413,6 +1414,7 @@
           est.ultima = d.ultima && typeof d.ultima.citaId === 'string' ? d.ultima : null;
           est.documentos = Array.isArray(d.documentos) ? d.documentos : [];
           est.recibidos = Array.isArray(d.documentosRecibidos) ? d.documentosRecibidos : [];
+          est.reenvio = d.reenvio && Array.isArray(d.reenvio.items) ? d.reenvio : null;
           pintarMis();
           irAPaso(3);
           if (alTerminar) alTerminar();
@@ -1542,6 +1544,7 @@
       lista.appendChild(tarjetaOtraHora());
       if (est.ultima) lista.appendChild(tarjetaUltima(est.ultima));
       if (est.documentos.length) lista.appendChild(tarjetaDocumentos(est.documentos));
+      if (est.reenvio) lista.appendChild(tarjetaReenvio(est.reenvio));
       lista.appendChild(tarjetaSubir());
     }
   }
@@ -1642,7 +1645,7 @@
     }
     var nota = document.createElement('p');
     nota.className = 'rs-nota';
-    nota.textContent = 'Se envían al correo registrado en la ficha del paciente y llegan en unos minutos.';
+    nota.textContent = 'Se envían por correo y llegan en unos minutos: la boleta, a los correos de la ficha; las indicaciones, sólo al correo con que entró a esta página.';
     card.appendChild(nota);
     if (u.boleta) card.appendChild(botonEnviar(u, 'boleta', 'Enviarme la boleta'));
     if (u.indicaciones) card.appendChild(botonEnviar(u, 'indicaciones', 'Enviarme las indicaciones'));
@@ -1669,7 +1672,9 @@
             var ok = document.createElement('p');
             ok.className = 'rs-listo';
             ok.setAttribute('role', 'status');
-            ok.textContent = (tipo === 'boleta' ? 'Listo: la boleta' : 'Listo: las indicaciones') + ' le llegará' + (tipo === 'boleta' ? '' : 'n') + ' al correo de la ficha en unos minutos. Si no aparece, revise su correo no deseado.';
+            ok.textContent = tipo === 'boleta'
+              ? 'Listo: la boleta le llegará al correo de la ficha en unos minutos. Si no aparece, revise su correo no deseado.'
+              : 'Listo: las indicaciones le llegarán al correo con que entró en unos minutos. Si no aparece, revise su correo no deseado.';
             b.replaceWith(ok);
             return;
           }
@@ -1708,6 +1713,98 @@
     });
     card.appendChild(ul);
     return card;
+  }
+
+  // ---------- Documentos ya entregados (decidido por Camila el 04-12-2026) ----------
+  // Informes, órdenes y justificativos entregados, e indicaciones de atenciones anteriores con la Dra. Cortés:
+  // se reenvían sólo al correo con que la familia entró; nunca se abren ni se descargan desde la página.
+  var REENVIO_VISIBLES = 5;
+  var NOMBRE_REENVIO = { Informe: 'Informe', Orden: 'Orden', Justificativo: 'Justificativo', Indicaciones: 'Indicaciones de la atención' };
+
+  function tarjetaReenvio(r) {
+    var card = document.createElement('div');
+    card.className = 'rs-hora-card';
+    var t = document.createElement('p');
+    t.className = 'rs-subt';
+    t.textContent = '¿Perdió un documento?';
+    card.appendChild(t);
+    var n = document.createElement('p');
+    n.className = 'rs-nota';
+    if (!r.disponible) {
+      n.innerHTML = 'Para recibir otra vez un informe, una orden o unas indicaciones ya entregadas. ' + CONTACTO;
+      card.appendChild(n);
+      return card;
+    }
+    n.textContent = r.items.length
+      ? 'Le enviamos otra vez el que necesite, sólo al correo con que entró a esta página. Las recetas electrónicas le llegan desde el sistema del Ministerio de Salud.'
+      : 'Todavía no hay informes, órdenes ni indicaciones anteriores para reenviar desde aquí. Las recetas electrónicas le llegan desde el sistema del Ministerio de Salud.';
+    card.appendChild(n);
+    if (!r.items.length) return card;
+    var ul = document.createElement('ul');
+    ul.className = 'rs-docs';
+    var ocultos = [];
+    r.items.forEach(function (x, i) {
+      var li = document.createElement('li');
+      li.style.alignItems = 'center';
+      var a = document.createElement('span');
+      a.textContent = (NOMBRE_REENVIO[x.tipo] || x.tipo) + ' del ' + x.fecha + (x.doctoraNombre ? ', ' + x.doctoraNombre : '');
+      li.appendChild(a);
+      li.appendChild(botonReenvio(x));
+      if (i >= REENVIO_VISIBLES) { li.style.display = 'none'; ocultos.push(li); }
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+    if (ocultos.length) {
+      var mas = document.createElement('button');
+      mas.type = 'button';
+      mas.className = 'rs-btn rs-btn-sec';
+      mas.textContent = 'Ver los ' + r.items.length + ' documentos';
+      mas.addEventListener('click', function () {
+        ocultos.forEach(function (li) { li.style.display = ''; });
+        mas.remove();
+      });
+      card.appendChild(mas);
+    }
+    return card;
+  }
+
+  function botonReenvio(x) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rs-btn rs-btn-sec';
+    b.textContent = 'Enviármelo';
+    b.setAttribute('aria-label', 'Enviarme ' + (NOMBRE_REENVIO[x.tipo] || x.tipo).toLowerCase() + ' del ' + x.fecha);
+    b.addEventListener('click', function () {
+      if (est.ocupado) return;
+      est.ocupado = true;
+      b.disabled = true;
+      limpiarMsg();
+      var cuerpo = x.tipo === 'Indicaciones'
+        ? { token: est.sesion, tipo: 'indicaciones', citaId: x.id }
+        : { token: est.sesion, tipo: 'documento', documentoId: x.id };
+      post('/agenda/enviar-documento', cuerpo)
+        .then(function (r) {
+          est.ocupado = false;
+          var d = r.datos;
+          if (r.status === 429) { b.disabled = false; mostrarMsg(MSG_LIMITE); return; }
+          if (r.status === 401) { sesionVencida(); return; }
+          if (r.ok && d && d.ok === true) {
+            var ok = document.createElement('span');
+            ok.className = 'rs-listo';
+            ok.setAttribute('role', 'status');
+            ok.textContent = 'Enviado: llega en unos minutos (revise también el correo no deseado).';
+            b.replaceWith(ok);
+            return;
+          }
+          b.disabled = false;
+          if (d && d.motivo === 'tope_diario') { mostrarMsg('<p>Ya pidió muchos documentos hoy. Puede pedir más mañana.</p>'); return; }
+          if (d && d.motivo === 'sin_correo') { mostrarMsg('<p>El correo con que entró ya no está en la ficha. ' + CONTACTO + '</p>'); return; }
+          if (d && d.motivo === 'no_disponible') { mostrarMsg('<p>Este documento no está disponible para reenviar desde aquí. ' + CONTACTO + '</p>'); return; }
+          mostrarMsg(MSG_RED);
+        })
+        .catch(function () { est.ocupado = false; b.disabled = false; mostrarMsg(MSG_RED); });
+    });
+    return b;
   }
 
   // ---------- Enviar documentos (decidido por Camila el 17-11-2026) ----------
