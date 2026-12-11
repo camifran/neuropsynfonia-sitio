@@ -56,6 +56,7 @@
   .rs-docs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5}
   .rs-docs li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
   .rs-estado{font-weight:600;color:#1d7f86}
+  .rs-estado.rs-falta{color:#a15c07}
   .rs-listo{font-size:15px;color:#1d6b4f;font-weight:600;margin:0}
   .rs-titulo{font-size:18px;font-weight:700;color:#1A3A3C;margin:0}
   .rs-ayuda{font-size:14px;color:#555;line-height:1.5;margin:0 0 6px}
@@ -510,6 +511,7 @@
   est.ultima = null;     // la última atención (boleta e indicaciones se reenvían al correo de la ficha)
   est.documentos = [];   // recetas e informes pedidos: recibidos o enviados
   est.recibidos = [];    // documentos que llegaron (subidos aquí o por correo): tipo y fecha
+  est.colegio = null;    // cuestionarios del colegio: fecha en que llegó o null si falta (11-12-2026)
   est.reenvio = null;    // lo ya entregado que se puede reenviar al correo con que entró (04-12-2026)
   est.cambio = null;   // la hora que se está cambiando
   est.cancelar = null; // la hora que se está cancelando
@@ -1414,6 +1416,7 @@
           est.ultima = d.ultima && typeof d.ultima.citaId === 'string' ? d.ultima : null;
           est.documentos = Array.isArray(d.documentos) ? d.documentos : [];
           est.recibidos = Array.isArray(d.documentosRecibidos) ? d.documentosRecibidos : [];
+          est.colegio = d.cuestionariosColegio && d.cuestionariosColegio.escolar && d.cuestionariosColegio.conners ? d.cuestionariosColegio : null;
           est.reenvio = d.reenvio && Array.isArray(d.reenvio.items) ? d.reenvio : null;
           pintarMis();
           irAPaso(3);
@@ -1544,6 +1547,7 @@
       lista.appendChild(tarjetaOtraHora());
       if (est.ultima) lista.appendChild(tarjetaUltima(est.ultima));
       if (est.documentos.length) lista.appendChild(tarjetaDocumentos(est.documentos));
+      if (est.colegio) lista.appendChild(tarjetaColegio(est.colegio));
       if (est.reenvio) lista.appendChild(tarjetaReenvio(est.reenvio));
       lista.appendChild(tarjetaSubir());
     }
@@ -1709,6 +1713,45 @@
         ? (x.enviadoEl === '—' ? (fem ? 'Entregada' : 'Entregado') : (fem ? 'Enviada' : 'Enviado') + ' a su correo el ' + x.enviadoEl)
         : (fem ? 'Recibida' : 'Recibido');
       li.appendChild(a); li.appendChild(e);
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+    return card;
+  }
+
+  // Cuestionarios del colegio (decidido por Camila el 11-12-2026): si llegaron y cuándo, o que faltan, con el
+  // enlace para reenviárselo al profesor. Nunca se muestra lo que respondió.
+  function tarjetaColegio(c) {
+    var card = document.createElement('div');
+    card.className = 'rs-hora-card';
+    var t = document.createElement('p');
+    t.className = 'rs-subt';
+    t.textContent = 'Cuestionarios del colegio';
+    card.appendChild(t);
+    var ayuda = document.createElement('p');
+    ayuda.className = 'rs-ayuda';
+    ayuda.textContent = 'Los responde en línea el profesor o profesora jefe. Si alguno todavía no llega, puede reenviarle el enlace.';
+    card.appendChild(ayuda);
+    var ul = document.createElement('ul');
+    ul.className = 'rs-docs';
+    [['escolar', 'Cuestionario Escolar'], ['conners', 'Cuestionario Conners']].forEach(function (par) {
+      var x = c[par[0]] || {};
+      var li = document.createElement('li');
+      var a = document.createElement('span');
+      a.textContent = par[1];
+      var e = document.createElement('span');
+      e.className = 'rs-estado' + (x.recibidoEl ? '' : ' rs-falta');
+      e.textContent = x.recibidoEl ? 'Recibido el ' + x.recibidoEl : 'Todavía no llega';
+      li.appendChild(a); li.appendChild(e);
+      if (!x.recibidoEl && typeof x.formulario === 'string' && x.formulario.indexOf('https://airtable.com/') === 0) {
+        var l = document.createElement('a');
+        l.href = x.formulario;
+        l.target = '_blank';
+        l.rel = 'noopener';
+        l.textContent = 'Enlace para el profesor';
+        l.style.cssText = 'color:#1d7f86;font-weight:600;flex-basis:100%';
+        li.appendChild(l);
+      }
       ul.appendChild(li);
     });
     card.appendChild(ul);
