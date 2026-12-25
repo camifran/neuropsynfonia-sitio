@@ -189,6 +189,11 @@
           </label>
           <p class="rs-error" id="rs-acepta-e" hidden></p>
         </div>
+        <div id="rs-corregir" hidden>
+          <label class="rs-label" for="rs-correo-nuevo">Correo del adulto responsable</label>
+          <input class="rs-input" id="rs-correo-nuevo" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="rs-correo-nuevo-e">
+          <p class="rs-error" id="rs-correo-nuevo-e" hidden></p>
+        </div>
         <button type="button" class="btn-primary rs-btn" id="rs-b3">Pagar por transferencia</button>
         <button type="button" class="rs-btn rs-btn-sec" id="rs-b3b">Pagar con tarjeta u otro medio</button>
         <button type="button" class="rs-sec" id="rs-v2">Volver y elegir otra hora</button>
@@ -341,6 +346,11 @@
           <p class="rs-ayuda" id="ri-correo-a">Del adulto responsable. Aquí llegan la confirmación de la hora y los recordatorios.</p>
           <input class="rs-input" id="ri-correo" type="email" inputmode="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" required aria-describedby="ri-correo-a ri-correo-e">
           <p class="rs-error" id="ri-correo-e" hidden></p>
+        </div>
+        <div data-campo="correo2">
+          <label class="rs-label" for="ri-correo2">Escriba de nuevo el mismo correo</label>
+          <input class="rs-input" id="ri-correo2" type="email" inputmode="email" maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="ri-correo2-e">
+          <p class="rs-error" id="ri-correo2-e" hidden></p>
         </div>
         <div data-campo="correoColegio" id="ri-correoColegio-bloque" hidden>
           <label class="rs-label" for="ri-correoColegio">Correo del colegio o institución</label>
@@ -621,6 +631,7 @@
         if (r.ok && d && d.ok === true && typeof d.token === 'string' && Array.isArray(d.horas)) {
           est.doctora = 'cortes';
           est.token = d.token;
+          mostrarCorregir(false);
           est.avisoAdelantar = d.avisoAdelantar === true;
           est.paciente = (d.paciente && d.paciente.nombre) || '';
           est.horas = d.horas;
@@ -671,12 +682,13 @@
   }
 
   function cargarHoras(boton, alTerminar) {
-    return post('/agenda/horas', { rut: est.rut, correo: est.correo, doctora: est.doctora })
+    return post('/agenda/horas', { rut: est.rut, correo: est.correo, doctora: est.doctora, sesion: est.token || undefined })
       .then(function (r) {
         if (r.status === 429) { mostrarMsg(MSG_LIMITE); return false; }
         var d = r.datos;
         if (r.ok && d && d.ok === true && typeof d.token === 'string' && Array.isArray(d.horas)) {
           est.token = d.token;
+          mostrarCorregir(false);
           est.avisoAdelantar = d.avisoAdelantar === true;
           est.paciente = (d.paciente && d.paciente.nombre) || '';
           est.horas = d.horas;
@@ -715,7 +727,7 @@
   // ---------- Inscripción de un paciente nuevo ----------
   // Los datos viven sólo en los campos del formulario: nada va a localStorage ni a la URL.
   var CAMPOS_INSC = ['modalidadRequerida', 'nombres', 'apellidoPaterno', 'apellidoMaterno', 'genero', 'rut', 'fechaNacimiento',
-    'direccion', 'comuna', 'adultoResponsable', 'rutAdulto', 'relacion', 'telefono', 'inscribe', 'correo', 'correoColegio', 'establecimiento',
+    'direccion', 'comuna', 'adultoResponsable', 'rutAdulto', 'relacion', 'telefono', 'inscribe', 'correo', 'correo2', 'correoColegio', 'establecimiento',
     'carrera', 'anioCarrera', 'profesionalDeriva', 'tipoProfesionalDeriva', 'motivo', 'acepta'];
   var COMUNAS = ['Ancud', 'Angol', 'Carahue', 'Chol Chol', 'Chonchi', 'Collipulli', 'Cunco', 'Curacautín', 'Imperial', 'Labranza',
     'Lautaro', 'Loncoche', 'Nueva Imperial', 'Padre Las Casas', 'Pitrufquén', 'Pucón', 'Saavedra', 'Teodoro Schmidt', 'Tirúa',
@@ -734,7 +746,7 @@
     apellidoMaterno: 'el apellido materno', genero: 'el género', rut: 'el RUT del paciente', fechaNacimiento: 'la fecha de nacimiento',
     direccion: 'la dirección', comuna: 'la comuna', adultoResponsable: 'el nombre del adulto responsable',
     rutAdulto: 'el RUT del adulto responsable', relacion: 'la relación con el adulto responsable', telefono: 'el teléfono',
-    inscribe: 'quién llena la inscripción', correo: 'el correo de la familia', correoColegio: 'el correo del colegio',
+    inscribe: 'quién llena la inscripción', correo: 'el correo de la familia', correo2: 'el correo repetido', correoColegio: 'el correo del colegio',
     establecimiento: 'el establecimiento educacional', profesionalDeriva: 'el profesional que deriva',
     carrera: 'la carrera', anioCarrera: 'el año que cursa (de 1 a 10)', tipoProfesionalDeriva: 'el tipo de profesional',
     motivo: 'el motivo de consulta', acepta: 'la aceptación del tratamiento de datos'
@@ -834,8 +846,48 @@
       est.correoColegioAvisado = v.correo;
       e.correo = 'Este correo parece de un colegio. Si es de la familia, presione el botón de nuevo; si lo inscribe un colegio, márquelo arriba y escriba aquí el correo de la familia.';
     }
+    // Un dominio que parece mal escrito (gmail.comr, gmil.com): se avisa una vez y, si lo confirma, sigue.
+    if (!e.correo) { var aviso = avisoDominio(v.correo); if (aviso) e.correo = aviso; }
+    if (!e.correo && v.correo2.toLowerCase() !== v.correo.toLowerCase()) {
+      e.correo2 = v.correo2 ? 'Los dos correos no son iguales. Revise cuál está bien escrito.' : 'Escriba de nuevo el correo, para comprobar que está bien.';
+    }
     if (!v.acepta) e.acepta = 'Para continuar debe aceptar el tratamiento de los datos.';
     return e;
+  }
+
+  // ---------- Correos con el dominio mal escrito ----------
+  var DOMINIOS = ['gmail.com', 'hotmail.com', 'hotmail.cl', 'hotmail.es', 'outlook.com', 'outlook.cl', 'outlook.es', 'yahoo.com', 'yahoo.es',
+    'yahoo.cl', 'icloud.com', 'live.com', 'live.cl', 'msn.com', 'me.com', 'mac.com', 'mail.com', 'ymail.com', 'gmx.com'];
+  function distancia(a, b) {
+    var fila = [], i, j;
+    for (j = 0; j <= b.length; j++) fila[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var diag = fila[0];
+      fila[0] = i;
+      for (j = 1; j <= b.length; j++) {
+        var arriba = fila[j];
+        fila[j] = Math.min(fila[j] + 1, fila[j - 1] + 1, diag + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+        diag = arriba;
+      }
+    }
+    return fila[b.length];
+  }
+  // Devuelve el correo corregido si el dominio se parece mucho a uno conocido, o ''.
+  function correoSugerido(correo) {
+    var i = correo.lastIndexOf('@'), dominio = correo.slice(i + 1).toLowerCase(), mejor = '', menor = 3;
+    if (DOMINIOS.indexOf(dominio) !== -1) return '';
+    DOMINIOS.forEach(function (d) {
+      if (d.length < 9 || d === 'ymail.com') return; // con los cortos cualquier dominio se parece
+      var n = distancia(dominio, d);
+      if (n < menor) { menor = n; mejor = d; }
+    });
+    return mejor ? correo.slice(0, i + 1) + mejor : '';
+  }
+  function avisoDominio(correo) {
+    var s = correoSugerido(correo);
+    if (!s || est.dominioAvisado === correo) return '';
+    est.dominioAvisado = correo;
+    return '¿Quiso escribir ' + s + '? Corríjalo o, si está bien como lo escribió, presione el botón de nuevo.';
   }
 
   // Mismo criterio que el campo «⚠️ Correo parece de colegio» de la ficha.
@@ -878,6 +930,7 @@
     $('ri-fechaNacimiento').min = lim.min;
     $('ri-rut').value = est.rut;
     $('ri-correo').value = est.correo;
+    $('ri-correo2').value = '';
     $('rs-bi').textContent = est.doctora === 'badilla' ? 'Inscribir y continuar' : 'Inscribir';
     irAPaso(7, false);
     var t = $('rs-pi-titulo');
@@ -927,7 +980,7 @@
         if (r.status === 400 && d && Array.isArray(d.campos) && d.campos.length) {
           var malos = {};
           d.campos.forEach(function (c) {
-            if (CAMPOS_INSC.indexOf(c) !== -1) malos[c] = 'Revise ' + ETIQUETAS_INSC[c] + '.';
+            if (CAMPOS_INSC.indexOf(c) !== -1) malos[c] = d.motivo === 'dominio_inexistente' ? 'Este correo no existe: revise lo que va después de la @.' : 'Revise ' + ETIQUETAS_INSC[c] + '.';
           });
           if (malos.establecimiento && estab.modo === 'elegido') {
             // El elegido ya no está disponible: se vuelve al buscador con la lista al día.
@@ -942,6 +995,7 @@
             // Se continúa como si las horas vinieran de /agenda/horas; el correo y el RUT quedan para la reserva.
             est.rut = v.rut; est.correo = v.correo;
             est.token = d.token;
+            mostrarCorregir(false);
             est.avisoAdelantar = d.avisoAdelantar === true;
             est.paciente = (d.paciente && d.paciente.nombre) || '';
             est.horas = d.horas;
@@ -1304,15 +1358,50 @@
   }
   $('rs-acepta').addEventListener('change', function () { if (this.checked) ocultarErrorAcepta(); });
 
+  // ---------- El sistema de pago no aceptó el cobro: casi siempre es el correo ----------
+  function errorCorregir(texto) {
+    var e = $('rs-correo-nuevo-e');
+    e.textContent = texto || '';
+    e.hidden = !texto;
+    if (texto) { $('rs-correo-nuevo').setAttribute('aria-invalid', 'true'); $('rs-correo-nuevo').focus(); }
+    else $('rs-correo-nuevo').removeAttribute('aria-invalid');
+  }
+  function mostrarCorregir(on, correo) {
+    est.corregir = on;
+    $('rs-corregir').hidden = !on;
+    if (on) $('rs-correo-nuevo').value = correo;
+    errorCorregir('');
+  }
+  function escaparTexto(t) { var x = document.createElement('span'); x.textContent = t; return x.innerHTML; }
+  function cobroRechazado(d, sigueReservada) {
+    var correo = typeof d.correo === 'string' ? d.correo : '';
+    var estado = sigueReservada ? 'Su hora sigue reservada.' : 'Su hora no quedó retenida.';
+    if (d.corregible === true && !est.corregir) {
+      mostrarCorregir(true, correo);
+      mostrarMsg('<p>No se pudo crear el pago. Lo más probable es que el correo tenga un error. ' + estado + '</p><p>Revíselo aquí abajo, corríjalo y presione de nuevo el botón de pago.</p>');
+      return;
+    }
+    mostrarMsg('<p>No se pudo crear el pago. Lo más probable es que el correo tenga un error' + (correo ? ': <b>' + escaparTexto(correo) + '</b>' : '') + '. ' + estado + '</p><p>' +
+      (d.avisado === true ? 'Secretaría recibió un aviso y se comunicará con usted. También puede escribirnos por ' + enlace(WA, 'WhatsApp al +56 9 5188 0121') + '.' : CONTACTO) + '</p>');
+  }
+
   function pagar(b, medio) {
     if (est.ocupado) return;
     limpiarMsg();
     if (!$('rs-acepta').checked) { mostrarErrorAcepta(); return; }
     ocultarErrorAcepta();
     if (est.pendiente) { pagarPendiente(b, medio); return; }
+    var cuerpo = { token: est.token, bloqueId: est.hora.bloqueId, modalidad: est.modalidad, medio: medio, acepta: true, puedeCorregir: true, avisarAntes: est.avisoAdelantar === true && $('rs-avisar').checked };
+    if (est.corregir) {
+      var nuevo = $('rs-correo-nuevo').value.trim();
+      var malo = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nuevo) ? avisoDominio(nuevo) : 'El correo no es válido. Escríbalo completo, por ejemplo nombre@correo.cl.';
+      errorCorregir(malo);
+      if (malo) return;
+      cuerpo.correoNuevo = nuevo;
+    }
     bloquear(b, 'Reservando...');
     var sigue = false;
-    post('/agenda/reservar', { token: est.token, bloqueId: est.hora.bloqueId, modalidad: est.modalidad, medio: medio, acepta: true, avisarAntes: est.avisoAdelantar === true && $('rs-avisar').checked })
+    post('/agenda/reservar', cuerpo)
       .then(function (r) {
         var d = r.datos;
         if (r.ok && d && d.ok === true && typeof d.urlPago === 'string' && /^https:\/\//.test(d.urlPago)) {
@@ -1322,6 +1411,12 @@
         }
         if (r.status === 429) { mostrarMsg(MSG_LIMITE); return; }
         var motivo = d && d.motivo;
+        // El correo corregido ya quedó en la ficha: sirve para volver a entrar.
+        if (d && d.correoGuardado === true) {
+          est.correo = cuerpo.correoNuevo;
+          $('rs-correo').value = cuerpo.correoNuevo;
+          if (typeof d.token === 'string') est.token = d.token;
+        }
         if (motivo === 'hora_tomada') {
           est.ocupado = false;
           return recargarTrasTomada(b);
@@ -1342,6 +1437,9 @@
         }
         if (motivo === 'falta_aceptar') { mostrarErrorAcepta(); return; }
         if (motivo === 'paciente_no_permitido') { mostrarMsg(MSG_NEGATIVA_FICHA); return; }
+        if (motivo === 'correo_colegio') { errorCorregir('Ése es el correo del colegio. Escriba el de la familia.'); return; }
+        if (motivo === 'correo_invalido') { errorCorregir('Este correo no existe o está incompleto. Revíselo, sobre todo lo que va después de la @.'); return; }
+        if (motivo === 'cobro_rechazado') { cobroRechazado(d, false); return; }
         if (motivo === 'flow_no_disponible') {
           mostrarMsg('<p>El sistema de pago no está disponible en este momento. Su hora no quedó retenida. Vuelva a intentar en unos minutos.</p><p>Si el problema sigue, ' + CONTACTO.charAt(0).toLowerCase() + CONTACTO.slice(1) + '</p>');
           return;
@@ -1611,6 +1709,7 @@
         if (r.status === 429) { irAPaso(0); mostrarMsg(MSG_LIMITE); return; }
         if (r.ok && d && d.ok === true && typeof d.token === 'string' && Array.isArray(d.horas)) {
           est.token = d.token;
+          mostrarCorregir(false);
           est.avisoAdelantar = d.avisoAdelantar === true;
           est.paciente = (d.paciente && d.paciente.nombre) || '';
           est.horas = d.horas;
@@ -2053,6 +2152,7 @@
     if (est.ocupado) return;
     limpiarMsg();
     est.pendiente = h;
+    mostrarCorregir(false);
     est.modalidad = h.modalidad;
     $('rs-r-paciente').textContent = nombreVisible(est.nombreMis) || 'Paciente';
     $('rs-r-doctora').textContent = h.doctoraNombre || DOCTORAS[h.doctora];
@@ -2092,6 +2192,7 @@
           mostrarMsg('<p>Esta hora ya no se puede pagar desde la página; puede que ya esté pagada o que el plazo haya vencido.</p><p>' + CONTACTO + '</p>');
           return;
         }
+        if (motivo === 'cobro_rechazado') { cobroRechazado(d, true); return; }
         if (motivo === 'flow_no_disponible') {
           mostrarMsg('<p>El sistema de pago no está disponible en este momento. Su hora sigue reservada. Vuelva a intentar en unos minutos.</p><p>Si el problema sigue, ' + CONTACTO.charAt(0).toLowerCase() + CONTACTO.slice(1) + '</p>');
           return;
